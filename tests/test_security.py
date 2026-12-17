@@ -191,3 +191,42 @@ def test_supabase_public_api_roles_cannot_touch_the_tables(client, fake_ai):
 
     # The API, connecting as the owner, still works.
     assert client.post("/api/generate-intel", json={"destination": "Rome", "month": "September"}).status_code == 200
+
+
+def test_saving_the_same_guide_twice_returns_the_same_trip(client, fake_ai):
+    client.post("/api/generate-intel", json={"destination": "Paris", "month": "March"})
+    first = client.post("/api/save-itinerary", json={"destination": "Paris", "month": "March"}).json()["id"]
+    second = client.post("/api/save-itinerary", json={"destination": "Paris", "month": "March"}).json()["id"]
+    assert first == second
+    assert sql("SELECT COUNT(*) FROM saved_itineraries")[0][0] == 1
+
+
+def test_saving_is_rate_limited(client, fake_ai):
+    client.post("/api/generate-intel", json={"destination": "Paris", "month": "March"})
+    codes = [client.post("/api/save-itinerary", json={"destination": "Paris", "month": "March"}).status_code
+             for _ in range(api.SAVE_RATE_LIMIT + 1)]
+    assert codes[:-1] == [200] * api.SAVE_RATE_LIMIT
+    assert codes[-1] == 429
+
+
+def test_pdf_export_is_rate_limited(client, monkeypatch):
+    monkeypatch.setattr(api, "create_pdf", lambda destination, text: b"%PDF-1.4")
+    body = {"destination": "Paris", "month": "March", "guide_text": "## Food\n* Bread."}
+    codes = [client.post("/api/export-pdf", json=body).status_code for _ in range(api.PDF_RATE_LIMIT + 1)]
+    assert codes[:-1] == [200] * api.PDF_RATE_LIMIT
+    assert codes[-1] == 429
+
+
+def test_health_pings_the_database_at_most_once_a_minute(client, monkeypatch):
+    calls = []
+    real = api.get_connection
+    monkeypatch.setattr(api, "get_connection", lambda: calls.append(1) or real())
+    for _ in range(5):
+        assert client.get("/health").json()["database_status"] == "active"
+    assert len(calls) == 1
+
+
+def test_rate_limit_forgets_visitors_with_no_recent_requests():
+    storage = {"1.2.3.4": [0.0]}
+    assert api._allow(storage, "1.2.3.4", 5, api.RATE_WINDOW + 1)
+    assert "1.2.3.4" not in storage

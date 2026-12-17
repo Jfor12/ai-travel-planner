@@ -163,6 +163,14 @@ def save_itinerary(dest, month, text):
     return row[0]
 
 
+def find_saved_itinerary(dest, month, text):
+    """The id of a saved trip with exactly this destination, month and guide, or None."""
+    row = _run(
+        "SELECT id FROM saved_itineraries WHERE destination = %s AND itinerary_text = %s ORDER BY id DESC LIMIT 1",
+        (f"{dest} [{month}]", text), fetch='one')
+    return row[0] if row else None
+
+
 def update_itinerary(trip_id, new_text):
     return _run("UPDATE saved_itineraries SET itinerary_text = %s WHERE id = %s", (new_text, trip_id))
 

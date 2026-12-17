@@ -40,9 +40,11 @@ def fresh_state(monkeypatch):
         sql(statement)
     if hasattr(api, "ensure_schema"):
         api.ensure_schema()
-    for store in ("rate_limit_storage", "chat_rate_limit_storage"):
+    for store in ("rate_limit_storage", "chat_rate_limit_storage", "save_rate_limit_storage", "pdf_rate_limit_storage"):
         if hasattr(api, store):
             getattr(api, store).clear()
+    if hasattr(api, "_health_cache"):
+        api._health_cache.update(at=None, status=None)
     yield
 
 

@@ -25,7 +25,7 @@ from ai import generate_guide, get_intel_model, run_chat_response
 from geo import verify_locations
 from maps import compose_guide, create_pdf, extract_map_data, guide_is_complete, is_current_format
 from db import (
-    cache_guide, ensure_schema, get_cached_guide, get_connection, get_history,
+    cache_guide, ensure_schema, find_saved_itinerary, get_cached_guide, get_connection, get_history,
     get_itinerary_details, save_itinerary, update_itinerary, delete_itinerary,
 )
 
@@ -70,16 +70,27 @@ app.add_middleware(
 # spend, across all visitors combined.
 rate_limit_storage: Dict[str, list] = defaultdict(list)
 chat_rate_limit_storage: Dict[str, list] = defaultdict(list)
+save_rate_limit_storage: Dict[str, list] = defaultdict(list)
+pdf_rate_limit_storage: Dict[str, list] = defaultdict(list)
 RATE_LIMIT = 5  # new guide generations per IP per hour
 GLOBAL_RATE_LIMIT = 60  # new guide generations per hour, all visitors
 CHAT_RATE_LIMIT = 20  # questions per IP per hour
 GLOBAL_CHAT_RATE_LIMIT = 300  # questions per hour, all visitors
+SAVE_RATE_LIMIT = 10  # saved trips per IP per hour
+GLOBAL_SAVE_RATE_LIMIT = 100  # saved trips per hour, all visitors
+PDF_RATE_LIMIT = 20  # PDF exports per IP per hour
+GLOBAL_PDF_RATE_LIMIT = 200  # PDF exports per hour, all visitors
+HEALTH_DB_PING_SECONDS = 60  # /health pings the database at most this often
 RATE_WINDOW = 3600  # 1 hour in seconds
 
 
 def _allow(storage: Dict[str, list], key: str, limit: int, now: float) -> bool:
-    storage[key] = [ts for ts in storage[key] if now - ts < RATE_WINDOW]
-    return len(storage[key]) < limit
+    recent = [ts for ts in storage.get(key, ()) if now - ts < RATE_WINDOW]
+    if recent:
+        storage[key] = recent
+    else:
+        storage.pop(key, None)  # forget visitors with nothing in the window, so the table doesn't keep growing
+    return len(recent) < limit
 
 
 def check_rate_limit(ip: str, storage=rate_limit_storage, limit=RATE_LIMIT, global_limit=GLOBAL_RATE_LIMIT) -> bool:
@@ -231,6 +242,9 @@ def _require_database():
 # HEALTH CHECK & INITIALIZATION
 # ============================================================================
 
+_health_cache = {"at": None, "status": None}
+
+
 @app.api_route("/health", methods=["GET", "POST", "HEAD"])
 def health_check():
     """Check API health and keep Supabase active by pinging the database"""
@@ -238,7 +252,12 @@ def health_check():
 
     status_info = {"status": "healthy", "timestamp": datetime.now().isoformat()}
 
-    # Ping database to keep Supabase active
+    # Ping the database to keep Supabase active, but at most once a minute:
+    # anyone can call /health, and each ping opens a new connection.
+    now = time.monotonic()
+    if _health_cache["at"] is not None and now - _health_cache["at"] < HEALTH_DB_PING_SECONDS:
+        status_info["database_status"] = _health_cache["status"]
+        return status_info
     conn = get_connection()
     try:
         if conn:
@@ -254,6 +273,7 @@ def health_check():
         if conn:
             conn.close()
 
+    _health_cache.update(at=now, status=status_info["database_status"])
     return status_info
 
 
@@ -387,16 +407,21 @@ def chat_with_guide(request: ChatRequest, http_request: Request):
 # ============================================================================
 
 @app.post("/api/save-itinerary")
-def save_guide(request: SaveRequest):
+def save_guide(request: SaveRequest, http_request: Request):
     """
     Save the guide the server generated for this destination and month to the
-    shared list of trips.
+    shared list of trips. Saving the same guide again returns the existing trip.
     """
     _require_database()
+    if not check_rate_limit(client_ip(http_request), save_rate_limit_storage, SAVE_RATE_LIMIT, GLOBAL_SAVE_RATE_LIMIT):
+        raise HTTPException(status_code=429, detail=f"You can save up to {SAVE_RATE_LIMIT} guides an hour. Please try again later.")
     try:
         guide = get_cached_guide(request.destination, request.month)
         if not guide or not guide_is_complete(guide):
             raise HTTPException(status_code=404, detail="Generate this guide before saving it")
+        existing = find_saved_itinerary(request.destination, request.month, guide)
+        if existing is not None:
+            return {"success": True, "message": "Guide already saved", "id": existing}
         trip_id = save_itinerary(request.destination, request.month, guide)
     except HTTPException:
         raise
@@ -406,10 +431,12 @@ def save_guide(request: SaveRequest):
 
 
 @app.post("/api/export-pdf")
-def export_pdf(request: PdfRequest):
+def export_pdf(request: PdfRequest, http_request: Request):
     """
     Export a travel guide as a PDF document.
     """
+    if not check_rate_limit(client_ip(http_request), pdf_rate_limit_storage, PDF_RATE_LIMIT, GLOBAL_PDF_RATE_LIMIT):
+        raise HTTPException(status_code=429, detail=f"You can download up to {PDF_RATE_LIMIT} PDFs an hour. Please try again later.")
     try:
         pdf_bytes = create_pdf(request.destination, request.guide_text)
     except Exception:

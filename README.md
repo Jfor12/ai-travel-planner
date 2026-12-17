@@ -29,7 +29,7 @@ The frontend is a static single-page application hosted on GitHub Pages. The bac
 - Before writing a new briefing, the page offers a saved trip for the same city and month (open it, or write a fresh one)
 - Saved trips grouped by city, newest briefing per month, with a filter
 - Cached guides to reduce repeated API usage (only the server writes to the cache)
-- Rate limits: five new guides and 20 questions per hour per IP, plus overall hourly caps
+- Rate limits per IP per hour: five new guides, 20 questions, 10 saved trips and 20 PDFs, plus overall hourly caps. Saving a guide that is already saved returns the existing trip. `/health` pings the database at most once a minute
 - Interactive Leaflet maps: the neighbourhoods and the restaurants and markets named for dishes, checked against OpenStreetMap (Nominatim). Each place in the text shows its pin number; tapping it shows the pin
 - Shared saved itineraries backed by PostgreSQL
 - PDF export with full Unicode text
@@ -118,8 +118,8 @@ The production API URL is configured in `index.html`. Push changes to `main` and
 | `GET /health` | | |
 | `POST /api/generate-intel` | `destination`, `month`, optional `fresh` | Served from the cache when possible (not with `fresh: true`); otherwise rate limited |
 | `POST /api/chat` | `user_query` (max 500 chars) and either `trip_id` or `destination` + `month` | The guide is loaded on the server, never sent by the client |
-| `POST /api/save-itinerary` | `destination`, `month` | Saves the server-generated guide to the shared trips |
-| `POST /api/export-pdf` | `destination`, `month`, `guide_text` | |
+| `POST /api/save-itinerary` | `destination`, `month` | Saves the server-generated guide to the shared trips; the same guide saved again returns the existing trip. Rate limited |
+| `POST /api/export-pdf` | `destination`, `month`, `guide_text` | Rate limited |
 | `GET /api/itineraries` | | Most recent 200 |
 | `GET /api/itinerary/{trip_id}` | | |
 | `PUT /api/itinerary/{trip_id}` | `guide_text` | Admin only |
