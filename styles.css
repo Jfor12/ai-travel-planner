@@ -131,12 +131,12 @@ main:focus { outline: none; }
 .ask__label { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: 0 .75rem; }
 .ask__hint { color: var(--muted); font-size: .8125rem; }
 .ask label { color: var(--muted); font-size: .8125rem; font-weight: 700; letter-spacing: .14em; text-transform: uppercase; }
-select, .chat input {
+select, .ask input, .chat input {
   width: 100%; min-height: 2.9rem; padding: .5rem .8rem; border: 2px solid var(--ink); border-radius: 0; background: var(--paper);
   font-size: 1.05rem; font-weight: 500;
 }
 select { appearance: none; padding-right: 2.25rem; background-image: linear-gradient(45deg, transparent 50%, currentColor 50%), linear-gradient(135deg, currentColor 50%, transparent 50%); background-position: calc(100% - 1.1rem) 55%, calc(100% - .8rem) 55%; background-size: .3rem .3rem; background-repeat: no-repeat; }
-select:focus-visible, .chat input:focus-visible { outline-offset: 0; }
+select:focus-visible, .ask input:focus-visible, .chat input:focus-visible { outline-offset: 0; }
 .ask__saved { margin-left: auto; align-self: center; }
 .fine { max-width: 48rem; margin-top: 1rem; color: var(--muted); font-size: .8125rem; line-height: 1.5; }
 
@@ -155,7 +155,15 @@ select:focus-visible, .chat input:focus-visible { outline-offset: 0; }
 .status--error { padding: .75rem 1rem; border: 2px solid currentColor; background: var(--error-bg); color: var(--error-ink); }
 .status--busy::before { content: ""; display: inline-block; width: .75rem; height: .75rem; margin-right: .6rem; border-radius: 50%; background: var(--sun); box-shadow: 0 0 0 3px var(--coral-bright); animation: pulse 1.2s ease-in-out infinite; vertical-align: -.05em; }
 @keyframes pulse { 50% { opacity: .3; } }
-@media (prefers-reduced-motion: reduce) { .status--busy::before { animation: none; } .button { transition: none; } }
+/* A new briefing takes up to a minute: a bar fills over the usual wait, so it's clearly moving. */
+.status--long { position: relative; padding-bottom: 1rem; }
+.status--long::after {
+  content: ""; position: absolute; left: 0; right: 0; bottom: 0; height: 6px; border: 2px solid var(--ink);
+  background: linear-gradient(90deg, var(--sun), var(--coral-bright)) no-repeat 0 0 / 0% 100%, var(--card);
+  animation: fill-up 45s cubic-bezier(.2, .7, .3, 1) forwards;
+}
+@keyframes fill-up { to { background-size: 95% 100%, auto; } }
+@media (prefers-reduced-motion: reduce) { .status--busy::before, .status--long::after { animation: none; } .button { transition: none; } }
 
 /* The briefing --------------------------------------------------------------------------- */
 .result, .saved { padding-bottom: clamp(2.5rem, 6vw, 4rem); outline: none; }
@@ -170,6 +178,18 @@ select:focus-visible, .chat input:focus-visible { outline-offset: 0; }
   .result__body { grid-template-columns: minmax(0, 1fr) minmax(0, 24rem); }
   .where { position: sticky; top: 1.5rem; align-self: start; }
 }
+/* Phones and tablets: the map comes first, right under the title, so the pin numbers in the text
+   point at something already seen; the places become a row of chips under it. */
+@media (max-width: 59.99rem) {
+  .where { order: -1; }
+  .map { height: 15rem; }
+  .where .places { display: flex; flex-wrap: wrap; gap: .4rem; margin-top: 1.25rem; }
+  .where .places li { border: 0; }
+  .where .places button { width: auto; min-height: 2.5rem; padding: .3rem .75rem .3rem .35rem; border: 2px solid var(--ink); background: var(--card); gap: .45rem; font-size: .875rem; }
+  #places-note { display: none; }
+}
+/* "How it works" only on the start page; the header link brings it back. */
+.has-view .how { display: none; }
 
 /* Each section of the guide is a postcard. */
 .guide { display: grid; gap: 1.5rem; max-width: 44rem; }
@@ -243,7 +263,13 @@ select:focus-visible, .chat input:focus-visible { outline-offset: 0; }
 .saved > .hint { margin-top: 1rem; }
 .trips { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 17rem), 1fr)); gap: 1rem; margin: 1rem 0 0; padding: 0; list-style: none; }
 .trip { position: relative; display: grid; gap: .8rem; align-content: start; padding: 1rem 1.1rem 1.1rem; border: 2px solid var(--ink); background: var(--card); box-shadow: var(--shadow); }
-.trip::after { content: ""; position: absolute; top: .75rem; right: .75rem; width: 2rem; height: 2.4rem; border: 2px dashed var(--coral); background: linear-gradient(var(--sun) 0 50%, var(--sea) 50%); opacity: .9; }
+.trip::after {
+  /* A postage stamp: perforated edge, a little sun over the sea */
+  content: ""; position: absolute; top: .75rem; right: .75rem; width: 2.2rem; height: 2.6rem;
+  background: radial-gradient(circle at 50% 62%, var(--sun) 0 .45rem, transparent .5rem), linear-gradient(var(--card) 0 62%, var(--sea) 62%);
+  border: 2px solid var(--coral); outline: 3px dotted var(--card); outline-offset: -1px; box-shadow: 0 0 0 4px var(--coral) inset;
+  transform: rotate(4deg);
+}
 .trips__name { padding-right: 2.75rem; font: 400 1.9rem/1 var(--poster); letter-spacing: .03em; color: var(--ink); }
 .chips { display: flex; flex-wrap: wrap; gap: .45rem; margin: 0; padding: 0; list-style: none; }
 .chip { min-height: 2.75rem; padding: .35rem .8rem; border: 2px solid var(--ink); border-radius: 999px; background: var(--paper); color: var(--ink); font-size: .9375rem; font-weight: 600; cursor: pointer; }

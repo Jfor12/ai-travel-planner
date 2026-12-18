@@ -91,6 +91,7 @@ function failed(error, retry) {
 // --- Views ----------------------------------------------------------------------------------
 
 function show(view) {
+    document.body.classList.toggle('has-view', view !== 'none');
     $('#result').hidden = view !== 'result';
     $('#saved').hidden = view !== 'saved';
     $('#show-saved').setAttribute('aria-pressed', String(view === 'saved'));
@@ -281,6 +282,13 @@ $('#guide').addEventListener('click', event => {
     if (button) showPlace(Number(button.dataset.place));
 });
 
+$('#ask-jump').addEventListener('click', () => {
+    $('.chat').scrollIntoView({ block: 'center', behavior: reducedMotion() ? 'auto' : 'smooth' });
+    $('#question').focus({ preventScroll: true });
+});
+// "How it works" stays out of the way under a briefing; the header link brings it back.
+document.querySelector('a[href="#how"]')?.addEventListener('click', () => document.body.classList.remove('has-view'));
+
 // --- Generating a briefing ---------------------------------------------------------------------
 
 async function generate(destination, month, { fresh = false } = {}) {
@@ -294,6 +302,7 @@ async function generate(destination, month, { fresh = false } = {}) {
         [12000, 'Writing the briefing and checking each section…'],
         [30000, 'Looking up the places on the map…'],
     ]);
+    $('#status').classList.add('status--long'); // a bar that fills over the usual wait
     try {
         const data = await (await api('/api/generate-intel', { method: 'POST', body: JSON.stringify({ destination, month, fresh }) })).json();
         setStatus();
@@ -311,7 +320,24 @@ async function generate(destination, month, { fresh = false } = {}) {
 async function loadTrips() {
     const { trips: list } = await (await api('/api/itineraries')).json();
     trips = list.map(trip => ({ id: Number(trip.id), ...parseTrip(trip.destination), created_at: trip.created_at }));
+    suggestCities(trips);
     return trips;
+}
+
+// The same rule as the server: letters in any language, spaces and a little punctuation.
+const CITY_RE = /^[\p{L}](?:[\p{L}\p{M} '’.,-]){0,79}$/u;
+// Tidy what was typed: single spaces, and "lisbon" becomes "Lisbon" (mixed case is left as typed).
+function cityName(value) {
+    const text = value.replace(/\s+/g, ' ').trim();
+    return text === text.toLowerCase() ? text.replace(/(^|[\s-])(\p{L})/gu, (_, sep, ch) => sep + ch.toUpperCase()) : text;
+}
+// Cities people have saved join the suggestions under the destination box.
+function suggestCities(list) {
+    const box = $('#city-list');
+    const known = new Set([...box.options].map(o => o.value.toLowerCase()));
+    for (const { city } of list) {
+        if (city && !known.has(city.toLowerCase())) { known.add(city.toLowerCase()); box.append(Object.assign(document.createElement('option'), { value: city })); }
+    }
 }
 
 // The newest saved trip for this city and month, if there is one. A slow server never holds up a new briefing.
@@ -324,13 +350,19 @@ async function savedTripFor(destination, month) {
 
 $('#ask-form').addEventListener('submit', async event => {
     event.preventDefault();
-    const destination = $('#destination').value;
+    const destination = cityName($('#destination').value);
     const month = $('#month').value;
     if (!destination) {
-        setStatus('Choose a destination first.', 'error');
+        setStatus('Type a city first, for example Lisbon.', 'error');
         $('#destination').focus();
         return;
     }
+    if (!CITY_RE.test(destination)) {
+        setStatus('Use just the city’s name, in letters (up to 80), for example Lisbon or Rio de Janeiro.', 'error');
+        $('#destination').focus();
+        return;
+    }
+    $('#destination').value = destination;
     $('#generate').disabled = true;
     const existing = await savedTripFor(destination, month);
     $('#generate').disabled = false;
@@ -510,8 +542,9 @@ syncTheme();
 
 // --- Start ------------------------------------------------------------------------------------------------
 
-// Wake the server early; the free tier sleeps when idle.
+// Wake the server early; the free tier sleeps when idle. Saved cities join the destination suggestions.
 fetch(`${API_URL}/health`).catch(() => {});
+loadTrips().catch(() => {});
 
 const params = new URLSearchParams(window.location.search);
 $('#month').value = MONTHS[new Date().getMonth()];
@@ -520,10 +553,10 @@ if (params.get('trip')) {
 } else if (params.get('trips')) {
     showSaved({ push: false });
 } else if (params.get('destination') && MONTHS.includes(params.get('month'))) {
-    const option = [...$('#destination').options].find(o => o.value === params.get('destination'));
-    if (option) {
-        $('#destination').value = option.value;
+    const destination = cityName(params.get('destination'));
+    if (CITY_RE.test(destination)) {
+        $('#destination').value = destination;
         $('#month').value = params.get('month');
-        generate(option.value, params.get('month'));
+        generate(destination, params.get('month'));
     }
 }

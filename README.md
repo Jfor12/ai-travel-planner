@@ -19,6 +19,7 @@ The frontend is a static single-page application hosted on GitHub Pages. The bac
 
 ## Features
 
+- Any city: type it (suggestions include the cities already saved), pick a month. The page checks the name the same way the server does
 - Destination and month-specific travel guides, in fixed sections: Food (local dishes and where to try them), Neighbourhoods, Logistics (tipping, getting around), Scams, and Weather and crowds
 - Five focused Tavily searches, then Groq writes the guide as JSON in a fixed shape. The server checks it (`validate_guide` in `ai.py`): markets and venues are dropped from Neighbourhoods, international food from Food, generic advice from Scams; weather lines that contradict the typical temperatures go, and the crowd level must be low, medium or high. Anything it can't repair is asked for again once. Only then is the Markdown written (`render_guide`), with the sources listed
 - Dishes, and the restaurants and markets named for them, must appear in the research notes; anything the notes don't mention is dropped (no invented dishes or venues)
@@ -30,6 +31,7 @@ The frontend is a static single-page application hosted on GitHub Pages. The bac
 - Saved trips grouped by city, newest briefing per month, with a filter
 - Cached guides to reduce repeated API usage (only the server writes to the cache)
 - Rate limits per IP per hour: five new guides, 20 questions, 10 saved trips and 20 PDFs, plus overall hourly caps. Saving a guide that is already saved returns the existing trip. `/health` pings the database at most once a minute
+- On phones and tablets the map comes first, under the title, with the places as a row of chips, so the pin numbers in the text point at something already seen. "Ask a question" beside Save and PDF jumps to the chat. A bar fills while a new briefing is written
 - Interactive Leaflet maps: the neighbourhoods and the restaurants and markets named for dishes, checked against OpenStreetMap (Nominatim). Each place in the text shows its pin number; tapping it shows the pin
 - Shared saved itineraries backed by PostgreSQL
 - PDF export with full Unicode text

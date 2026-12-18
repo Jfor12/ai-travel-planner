@@ -396,7 +396,7 @@ def render_guide(guide, month):
     extra = " ".join(_sentence(t) for t in (weather["rain"], weather["summary"]) if t)
     lines += ["", f"## Weather and crowds ({month})",
               f"* **Weather:** {temps}{f' {extra}' if extra else ''}",
-              f"* **Crowds:** {crowds['level']}.{reason}"]
+              f"* **Crowds:** {crowds['level'].capitalize()}.{reason}"]
     return "\n".join(lines)
 
 

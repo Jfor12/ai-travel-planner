@@ -14,6 +14,10 @@
 <meta property="og:title" content="AI Travel Planner">
 <meta property="og:description" content="A short, researched travel briefing for a city and month, with a map and sources.">
 <meta property="og:url" content="https://jfor12.github.io/ai-travel-planner/">
+<meta property="og:image" content="https://jfor12.github.io/ai-travel-planner/og-image.png">
+<meta property="og:image:width" content="1200">
+<meta property="og:image:height" content="630">
+<meta name="twitter:card" content="summary_large_image">
 <link rel="icon" href="favicon.svg" type="image/svg+xml">
 <link rel="preload" href="fonts/bebas-neue-latin-400-normal.woff2" as="font" type="font/woff2" crossorigin>
 <link rel="preload" href="fonts/work-sans-latin-wght-normal.woff2" as="font" type="font/woff2" crossorigin>
@@ -70,20 +74,13 @@
 
   <form class="ask" id="ask-form" novalidate>
     <div class="ask__field">
-      <div class="ask__label"><label for="destination">Destination</label><span class="ask__hint" id="destination-hint">10 cities for now</span></div>
-      <select id="destination" name="destination" required aria-describedby="destination-hint">
-        <option value="">Choose a city</option>
-        <option value="Paris">Paris, France</option>
-        <option value="Tokyo">Tokyo, Japan</option>
-        <option value="New York">New York, USA</option>
-        <option value="London">London, UK</option>
-        <option value="Dubai">Dubai, UAE</option>
-        <option value="Barcelona">Barcelona, Spain</option>
-        <option value="Rome">Rome, Italy</option>
-        <option value="Bangkok">Bangkok, Thailand</option>
-        <option value="Singapore">Singapore</option>
-        <option value="Istanbul">Istanbul, Turkey</option>
-      </select>
+      <div class="ask__label"><label for="destination">Destination</label><span class="ask__hint" id="destination-hint">Any city</span></div>
+      <input type="text" id="destination" name="destination" list="city-list" required maxlength="80" autocomplete="off" autocapitalize="words" spellcheck="false" placeholder="e.g. Lisbon" aria-describedby="destination-hint">
+      <datalist id="city-list">
+        <option value="Paris"></option><option value="Tokyo"></option><option value="New York"></option><option value="London"></option>
+        <option value="Dubai"></option><option value="Barcelona"></option><option value="Rome"></option><option value="Bangkok"></option>
+        <option value="Singapore"></option><option value="Istanbul"></option>
+      </datalist>
     </div>
     <div class="ask__field">
       <label for="month">Month</label>
@@ -119,6 +116,7 @@
       <div class="actions">
         <button type="button" class="button button--quiet" id="save">Save to trips</button>
         <button type="button" class="button button--quiet" id="pdf">Download PDF</button>
+        <button type="button" class="button button--quiet" id="ask-jump">Ask a question</button>
         <button type="button" class="button button--quiet" id="back" hidden>All saved trips</button>
       </div>
     </div>
