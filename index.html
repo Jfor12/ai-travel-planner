@@ -91,9 +91,13 @@
       </select>
     </div>
     <button type="submit" class="button" id="generate">Write the briefing</button>
-    <button type="button" class="linkish ask__saved" id="show-saved">Saved trips</button>
+    <button type="button" class="linkish ask__saved" id="show-saved">Browse saved trips</button>
   </form>
   <p class="fine">Written by AI from web research, so check anything important with official sources. Saved trips are visible to everyone. New briefings are limited to five an hour.</p>
+  <div class="examples" id="examples" role="group" aria-labelledby="examples-label" hidden>
+    <p class="examples__label" id="examples-label">Or read a recent briefing:</p>
+    <ul class="examples__list" id="examples-list"></ul>
+  </div>
 
   <div class="existing" id="existing" role="group" aria-labelledby="existing-text" hidden>
     <p id="existing-text">A briefing for this already exists. Open it, or write a fresh one?</p>
