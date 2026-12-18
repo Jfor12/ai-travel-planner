@@ -145,6 +145,10 @@ Guides generated before `guide_cache` existed are stored in `saved_itineraries`.
 
 ## Tests
 
+GitHub runs both suites on every pull request and push to `main` (`.github/workflows/ci.yml`), with a throwaway PostgreSQL database and fake keys, so no paid service is called.
+
+A second workflow (`.github/workflows/keep-warm.yml`) asks the API's `/health` every 10 minutes during the day, so Render's free plan doesn't put it to sleep and visitors don't wait for it to wake. GitHub pauses scheduled workflows after 60 days without commits; turn it back on under Actions if that happens.
+
 Frontend (Node 20+): `npm test` checks the Markdown renderer's escaping.
 
 Backend: the tests run against a real PostgreSQL database. Use a throwaway one, never production:

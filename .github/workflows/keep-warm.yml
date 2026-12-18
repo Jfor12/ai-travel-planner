@@ -1,0 +1,17 @@
+name: Keep the API awake
+
+# Render's free plan puts the API to sleep after about 15 quiet minutes, so the first visitor waited up to a minute.
+# This asks /health every 10 minutes from 07:00 to 23:00 UK time (06:00-22:50 UTC covers both winter and summer
+# well enough). /health touches the database at most once a minute and costs nothing. GitHub may run a schedule a few
+# minutes late, and pauses it after 60 days without commits to the repository: re-enable it under Actions if so.
+on:
+  schedule:
+    - cron: '*/10 6-22 * * *'
+  workflow_dispatch:
+
+jobs:
+  ping:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 3
+    steps:
+      - run: curl --silent --show-error --fail --max-time 90 --retry 2 https://ai-travel-planner-api-9d5f.onrender.com/health
