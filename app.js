@@ -321,8 +321,24 @@ async function loadTrips() {
     const { trips: list } = await (await api('/api/itineraries')).json();
     trips = list.map(trip => ({ id: Number(trip.id), ...parseTrip(trip.destination), created_at: trip.created_at }));
     suggestCities(trips);
+    renderExamples();
     return trips;
 }
+
+// 18 Dec 2026: a few recent saved briefings under the form, so a first visit can see what it writes before asking.
+function renderExamples() {
+    const seen = new Set();
+    const recent = [...trips].filter(trip => trip.month)
+        .sort((a, b) => new Date(b.created_at || 0) - new Date(a.created_at || 0))
+        .filter(trip => !seen.has(trip.city.toLowerCase()) && seen.add(trip.city.toLowerCase()))
+        .slice(0, 3);
+    $('#examples-list').innerHTML = recent.map(trip => `<li><button type="button" class="chip" data-trip="${trip.id}">${escapeHtml(tripName(`${trip.city} [${trip.month}]`))}</button></li>`).join('');
+    $('#examples').hidden = !recent.length;
+}
+$('#examples-list').addEventListener('click', event => {
+    const button = event.target.closest('[data-trip]');
+    if (button) openTrip(button.dataset.trip);
+});
 
 // The same rule as the server: letters in any language, spaces and a little punctuation.
 const CITY_RE = /^[\p{L}](?:[\p{L}\p{M} '’.,-]){0,79}$/u;

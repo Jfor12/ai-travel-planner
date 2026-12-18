@@ -29,6 +29,7 @@ The frontend is a static single-page application hosted on GitHub Pages. The bac
 - The theme choice is stored as `travel:theme` (the apps on jfor12.github.io share one storage area)
 - Before writing a new briefing, the page offers a saved trip for the same city and month (open it, or write a fresh one)
 - Saved trips grouped by city, newest briefing per month, with a filter
+- Up to three recent saved briefings under the form («Or read a recent briefing»), so a first visit can see the result before asking
 - Cached guides to reduce repeated API usage (only the server writes to the cache)
 - Rate limits per IP per hour: five new guides, 20 questions, 10 saved trips and 20 PDFs, plus overall hourly caps. Saving a guide that is already saved returns the existing trip. `/health` pings the database at most once a minute
 - On phones and tablets the map comes first, under the title, with the places as a row of chips, so the pin numbers in the text point at something already seen. "Ask a question" beside Save and PDF jumps to the chat. A bar fills while a new briefing is written

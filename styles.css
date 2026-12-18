@@ -138,7 +138,10 @@ select, .ask input, .chat input {
 select { appearance: none; padding-right: 2.25rem; background-image: linear-gradient(45deg, transparent 50%, currentColor 50%), linear-gradient(135deg, currentColor 50%, transparent 50%); background-position: calc(100% - 1.1rem) 55%, calc(100% - .8rem) 55%; background-size: .3rem .3rem; background-repeat: no-repeat; }
 select:focus-visible, .ask input:focus-visible, .chat input:focus-visible { outline-offset: 0; }
 .ask__saved { margin-left: auto; align-self: center; }
-.fine { max-width: 48rem; margin-top: 1rem; color: var(--muted); font-size: .8125rem; line-height: 1.5; }
+.fine { max-width: 48rem; margin-top: 1rem; color: var(--muted); font-size: .875rem; line-height: 1.5; }
+.examples { display: flex; flex-wrap: wrap; align-items: center; gap: .5rem .75rem; margin-top: 1.25rem; }
+.examples__label { margin: 0; color: var(--ink); font-weight: 600; font-size: .9375rem; }
+.examples__list { display: flex; flex-wrap: wrap; gap: .5rem; margin: 0; padding: 0; list-style: none; }
 
 .button {
   display: inline-flex; align-items: center; justify-content: center; min-height: 2.9rem; padding: .5rem 1.25rem .4rem;
@@ -223,7 +226,7 @@ select:focus-visible, .ask input:focus-visible, .chat input:focus-visible { outl
 .places button { display: flex; align-items: center; gap: .75rem; width: 100%; min-height: 2.75rem; padding: .45rem 0; border: 0; background: none; text-align: left; font-weight: 500; cursor: pointer; }
 .places button:hover { color: var(--coral); }
 .places .n { flex: none; width: 1.6rem; height: 1.6rem; display: grid; place-items: center; border: 2px solid var(--ink); border-radius: 50%; background: var(--coral-bright); color: #1f2a44; font: 400 1rem/1 var(--poster); }
-.hint { margin-top: .6rem; color: var(--muted); font-size: .8125rem; }
+.hint { margin-top: .6rem; color: var(--muted); font-size: .875rem; }
 
 /* Numbered map pins: coral, navy outline */
 .pin { display: grid; place-items: center; width: 28px; height: 28px; border-radius: 50% 50% 50% 0; transform: rotate(-45deg); background: #ec7a4f; border: 2px solid #1f2a44; box-shadow: 2px 2px 0 #1f2a44; }
@@ -317,7 +320,7 @@ select:focus-visible, .ask input:focus-visible, .chat input:focus-visible { outl
 
 @media print {
   body { background: #fff; color: #000; }
-  .top, .intro, .ask, .fine, .status, .actions, .chat, .foot, .skip, .saved, .how, .existing { display: none !important; }
+  .top, .intro, .ask, .fine, .examples, .status, .actions, .chat, .foot, .skip, .saved, .how, .existing { display: none !important; }
   .place-ref { text-decoration: none; }
   .result__body { display: block; }
   .guide h3 { background: none; color: #000; box-shadow: none; padding: 0; margin: 1rem 0 .25rem; }
@@ -336,3 +339,11 @@ select:focus-visible, .ask input:focus-visible, .chat input:focus-visible { outl
 .leaflet-bar a:first-child, .leaflet-bar a:last-child { border-radius: 0; }
 .leaflet-container .leaflet-control-attribution { background: color-mix(in srgb, var(--card) 85%, transparent); color: var(--muted); }
 .leaflet-control-attribution a { color: var(--ink-soft); }
+
+/* 18 Dec 2026: on phones the bar fits on one line (it wrapped to two, pushing the page down). */
+@media (max-width: 479.98px) {
+  .top__inner { flex-wrap: nowrap; gap: .75rem; padding-block: .5rem; }
+  .brand { font-size: 1.3rem; gap: .45rem; }
+  .brand svg { width: 1.9rem; height: 1.9rem; }
+  .top__nav { flex-wrap: nowrap; gap: .75rem; }
+}
