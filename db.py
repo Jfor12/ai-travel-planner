@@ -181,7 +181,9 @@ def delete_itinerary(trip_id):
 
 def get_history(limit=200):
     return _run(
-        "SELECT id, destination, created_at FROM saved_itineraries ORDER BY created_at DESC LIMIT %s",
+        # The fourth column: written in the checked format (a Scams section of its own, as maps.is_current_format).
+        "SELECT id, destination, created_at, itinerary_text ~ '(^|\n)##[ \t]+Scams' FROM saved_itineraries "
+        "ORDER BY created_at DESC LIMIT %s",
         (limit,), fetch='all')
 
 

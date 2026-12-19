@@ -232,6 +232,8 @@ select:focus-visible, .ask input:focus-visible, .chat input:focus-visible { outl
 .pin { display: grid; place-items: center; width: 28px; height: 28px; border-radius: 50% 50% 50% 0; transform: rotate(-45deg); background: #ec7a4f; border: 2px solid #1f2a44; box-shadow: 2px 2px 0 #1f2a44; }
 .pin span { transform: rotate(45deg); color: #1f2a44; font: 15px/1 var(--poster); }
 .pin { transition: transform .15s; }
+/* 19 Dec 2026: bigger pins on phones and touch screens (app.js PIN uses the same rule). */
+@media (max-width: 640px), (pointer: coarse) { .pin { width: 36px; height: 36px; } .pin span { font-size: 19px; } }
 .pin--active { background: #f2b134; transform: rotate(-45deg) scale(1.35); box-shadow: 0 0 0 4px rgba(31, 42, 68, .35), 2px 2px 0 #1f2a44; }
 /* A place in the text, with its pin number: tap to show it on the map. */
 .place-ref {
@@ -314,6 +316,12 @@ select:focus-visible, .ask input:focus-visible, .chat input:focus-visible { outl
 }
 /* Leaflet's controls, big enough to tap */
 .leaflet-touch .leaflet-bar a { width: 44px; height: 44px; line-height: 44px; font-size: 22px; }
+/* 19 Dec 2026: the same on any narrow screen, touch or not (a phone-sized window had 26 px buttons). */
+@media (max-width: 640px) {
+  .leaflet-container .leaflet-bar a { width: 44px; height: 44px; line-height: 44px; font-size: 22px; }
+  .leaflet-container a.leaflet-popup-close-button { width: 44px; height: 44px; font: 24px/44px var(--sans); }
+  .leaflet-container .leaflet-popup-content { margin-right: 44px; }
+}
 .leaflet-touch a.leaflet-popup-close-button { width: 44px; height: 44px; font: 24px/44px var(--sans); }
 .leaflet-touch .leaflet-popup-content { margin-right: 44px; }
 .leaflet-container .leaflet-control-attribution { font-size: .8125rem; }

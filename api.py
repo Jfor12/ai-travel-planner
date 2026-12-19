@@ -477,7 +477,9 @@ def get_all_itineraries():
         raise _server_error("load saved trips")
     return {
         "trips": [
-            {"id": trip[0], "destination": trip[1], "created_at": trip[2].isoformat() if trip[2] else None}
+            {"id": trip[0], "destination": trip[1], "created_at": trip[2].isoformat() if trip[2] else None,
+             # False for trips saved before briefings were checked (31 Oct 2026): the first screen doesn't offer them as examples.
+             "current_format": bool(trip[3]) if len(trip) > 3 else True}
             for trip in trips
         ]
     }

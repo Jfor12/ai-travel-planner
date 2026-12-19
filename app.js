@@ -198,11 +198,13 @@ function linkPlaces(guide, locations) {
 
 // Pins closer together than this (in pixels) are nudged apart, so none hides another; each still points close
 // to its place.
-const PIN_GAP = 32;
+// 19 Dec 2026: bigger pins on phones and touch screens (36 px, from 28), easier to tell apart and to tap.
+const PIN = matchMedia('(max-width: 640px), (pointer: coarse)').matches ? 36 : 28;
+const PIN_GAP = PIN + 4;
 let activePin = null;
 const pinIcon = (i, dx = 0, dy = 0) => L.divIcon({
     className: '', html: `<div class="pin${i === activePin ? ' pin--active' : ''}"><span>${i + 1}</span></div>`,
-    iconSize: [28, 28], iconAnchor: [14 - dx, 28 - dy], popupAnchor: [dx, dy - 26],
+    iconSize: [PIN, PIN], iconAnchor: [PIN / 2 - dx, PIN - dy], popupAnchor: [dx, dy - PIN + 2],
 });
 function declutter() {
     if (!map) return;
@@ -319,7 +321,7 @@ async function generate(destination, month, { fresh = false } = {}) {
 
 async function loadTrips() {
     const { trips: list } = await (await api('/api/itineraries')).json();
-    trips = list.map(trip => ({ id: Number(trip.id), ...parseTrip(trip.destination), created_at: trip.created_at }));
+    trips = list.map(trip => ({ id: Number(trip.id), ...parseTrip(trip.destination), created_at: trip.created_at, current: trip.current_format !== false }));
     suggestCities(trips);
     renderExamples();
     return trips;
@@ -328,7 +330,9 @@ async function loadTrips() {
 // 18 Dec 2026: a few recent saved briefings under the form, so a first visit can see what it writes before asking.
 function renderExamples() {
     const seen = new Set();
-    const recent = [...trips].filter(trip => trip.month)
+    // 19 Dec 2026: only briefings in the checked format are offered as examples. Older saved ones (London's
+    // "Burnt Pie") were the first thing a visitor opened; they stay under Saved trips, with their warning.
+    const recent = [...trips].filter(trip => trip.month && trip.current)
         .sort((a, b) => new Date(b.created_at || 0) - new Date(a.created_at || 0))
         .filter(trip => !seen.has(trip.city.toLowerCase()) && seen.add(trip.city.toLowerCase()))
         .slice(0, 3);
