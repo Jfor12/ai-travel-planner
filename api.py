@@ -25,7 +25,7 @@ from ai import generate_guide, get_intel_model, run_chat_response
 from geo import GeocoderUnavailable, find_destination, verify_locations
 from maps import compose_guide, create_pdf, extract_map_data, guide_is_complete, is_current_format
 from db import (
-    cache_guide, consume_rate_limit, ensure_schema, find_saved_itinerary, get_cached_guide, get_connection, get_history,
+    cache_guide, close_pool, consume_rate_limit, ensure_schema, find_saved_itinerary, get_cached_guide, get_connection, get_history,
     get_itinerary_details, save_itinerary, update_itinerary, delete_itinerary,
 )
 
@@ -43,6 +43,7 @@ async def lifespan(_app):
         except Exception:
             log.exception("Could not initialise the database schema")
     yield
+    close_pool()
 
 
 app = FastAPI(

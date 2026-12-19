@@ -262,23 +262,26 @@ def test_pdf_keeps_non_latin_characters(client):
 
 # --- Database connection retry and PDF layout -----------------------------------------------------
 
-def test_a_failed_connection_is_retried_once(client, fake_ai, monkeypatch):
-    import psycopg
+APP_BACKENDS = ("SELECT pid FROM pg_stat_activity WHERE datname = current_database() AND pid <> pg_backend_pid() "
+                "AND backend_type = 'client backend'")
+
+
+def test_requests_share_pooled_connections(client, fake_ai):
     import db
-    real_connect, failures = psycopg.connect, []
-
-    def flaky(*args, **kwargs):
-        if not failures:
-            failures.append(1)
-            raise psycopg.OperationalError("server closed the connection unexpectedly")
-        return real_connect(*args, **kwargs)
-
-    monkeypatch.setattr(db.psycopg, "connect", flaky)
-    monkeypatch.setattr(db.time, "sleep", lambda s: None)
+    db.close_pool()
     client.post("/api/generate-intel", json={"destination": "Rome", "month": "May"})
-    failures.clear()
+    client.post("/api/save-itinerary", json={"destination": "Rome", "month": "May"})
+    client.get("/api/itineraries")
+    # Several queries (rate limit, cache, save, history) in three requests, made one after another: one connection.
+    assert len(sql(APP_BACKENDS)) == 1
+
+
+def test_a_connection_the_server_closed_is_replaced(client, fake_ai):
+    client.post("/api/generate-intel", json={"destination": "Rome", "month": "May"})
+    for (pid,) in sql(APP_BACKENDS):  # as when Supabase or its pooler drops idle connections while the API sleeps
+        sql("SELECT pg_terminate_backend(%s)", (pid,))
     r = client.post("/api/save-itinerary", json={"destination": "Rome", "month": "May"})
-    assert r.status_code == 200 and failures == [1]
+    assert r.status_code == 200
     assert sql("SELECT count(*) FROM saved_itineraries")[0][0] == 1
 
 
