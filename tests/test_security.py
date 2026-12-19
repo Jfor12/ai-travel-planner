@@ -172,18 +172,18 @@ def test_supabase_public_api_roles_cannot_touch_the_tables(client, fake_ai):
     # Supabase's anon role, with the table grants its default privileges give it.
     sql("DO $$ BEGIN IF NOT EXISTS (SELECT 1 FROM pg_roles WHERE rolname = 'anon') THEN CREATE ROLE anon NOLOGIN; END IF; END $$")
     sql("GRANT USAGE ON SCHEMA public TO anon")
-    sql("GRANT ALL ON saved_itineraries, trip_chats, guide_cache TO anon")
+    sql("GRANT ALL ON saved_itineraries, trip_chats, guide_cache, rate_limit_hits TO anon")
     api.ensure_schema()
 
     secured = sql("SELECT relname FROM pg_class WHERE relrowsecurity AND relname IN "
-                  "('saved_itineraries', 'trip_chats', 'guide_cache') ORDER BY relname")
-    assert [r[0] for r in secured] == ["guide_cache", "saved_itineraries", "trip_chats"]
+                  "('saved_itineraries', 'trip_chats', 'guide_cache', 'rate_limit_hits') ORDER BY relname")
+    assert [r[0] for r in secured] == ["guide_cache", "rate_limit_hits", "saved_itineraries", "trip_chats"]
     policies = sql("SELECT tablename, permissive, roles::text FROM pg_policies "
                    "WHERE policyname = 'No public access' ORDER BY tablename")
-    assert [p[0] for p in policies] == ["guide_cache", "saved_itineraries", "trip_chats"]
+    assert [p[0] for p in policies] == ["guide_cache", "rate_limit_hits", "saved_itineraries", "trip_chats"]
     assert all(p[1] == "RESTRICTIVE" and "anon" in p[2] for p in policies)
     api.ensure_schema()  # safe to run again on every startup
-    for table in ("saved_itineraries", "trip_chats", "guide_cache"):
+    for table in ("saved_itineraries", "trip_chats", "guide_cache", "rate_limit_hits"):
         with psycopg.connect(TEST_DB) as conn, conn.cursor() as cur:
             cur.execute("SET ROLE anon")
             with pytest.raises(psycopg.errors.InsufficientPrivilege):
@@ -230,3 +230,57 @@ def test_rate_limit_forgets_visitors_with_no_recent_requests():
     storage = {"1.2.3.4": [0.0]}
     assert api._allow(storage, "1.2.3.4", 5, api.RATE_WINDOW + 1)
     assert "1.2.3.4" not in storage
+
+
+# --- Rate limits live in Postgres ----------------------------------------------------------------------
+
+def test_rate_limits_are_stored_in_the_database(client, fake_ai):
+    client.post("/api/generate-intel", json={"destination": "Rome", "month": "May"}, headers={"X-Forwarded-For": "9.9.9.9"})
+    assert sorted(sql("SELECT scope, key FROM rate_limit_hits")) == [("generate", "*"), ("generate", "9.9.9.9")]
+
+
+def test_rate_limits_survive_a_restart(client, fake_ai):
+    headers = {"X-Forwarded-For": "7.7.7.7"}
+    for n in range(api.RATE_LIMIT):
+        assert client.post("/api/generate-intel", json={"destination": f"Town{'x' * n}", "month": "May"},
+                           headers=headers).status_code == 200
+    api._local_hits.clear()  # a restart forgets everything kept in memory
+    assert client.post("/api/generate-intel", json={"destination": "Other", "month": "May"},
+                       headers=headers).status_code == 429
+
+
+def test_consume_rate_limit_per_visitor_global_and_scope():
+    from db import consume_rate_limit
+    assert [consume_rate_limit("a", "1.1.1.1", 2, 3, 3600) for _ in range(3)] == [True, True, False]
+    assert consume_rate_limit("a", "2.2.2.2", 2, 3, 3600)  # another visitor, the third place overall
+    assert not consume_rate_limit("a", "3.3.3.3", 2, 3, 3600)  # global limit reached
+    assert consume_rate_limit("b", "1.1.1.1", 2, 3, 3600)  # other scopes count separately
+    # A refused request is not recorded.
+    assert sql("SELECT count(*) FROM rate_limit_hits WHERE scope = 'a' AND key = '1.1.1.1'")[0][0] == 2
+
+
+def test_hits_outside_the_window_stop_counting_and_are_deleted():
+    from db import consume_rate_limit
+    assert consume_rate_limit("a", "1.1.1.1", 1, 10, 3600)
+    assert not consume_rate_limit("a", "1.1.1.1", 1, 10, 3600)
+    sql("UPDATE rate_limit_hits SET hit_at = CURRENT_TIMESTAMP - interval '3601 seconds'")
+    assert consume_rate_limit("a", "1.1.1.1", 1, 10, 3600)
+    assert sql("SELECT count(*) FROM rate_limit_hits")[0][0] == 2  # the new visitor row and the global row only
+
+
+def test_parallel_requests_cannot_take_more_places_than_the_limit():
+    from concurrent.futures import ThreadPoolExecutor
+    from db import consume_rate_limit
+    with ThreadPoolExecutor(max_workers=12) as pool:
+        results = list(pool.map(lambda _: consume_rate_limit("a", "1.1.1.1", 5, 100, 3600), range(24)))
+    assert results.count(True) == 5
+
+
+def test_rate_limits_fail_closed_when_the_database_check_fails(client, fake_ai, monkeypatch):
+    def broken(*args, **kwargs):
+        raise RuntimeError("database down")
+    monkeypatch.setattr(api, "consume_rate_limit", broken)
+    response = client.post("/api/generate-intel", json={"destination": "Rome", "month": "May"})
+    assert response.status_code == 503
+    assert fake_ai["generate"] == []
+

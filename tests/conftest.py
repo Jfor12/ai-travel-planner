@@ -18,7 +18,7 @@ os.environ["ADMIN_TOKEN"] = ADMIN_TOKEN
 import api  # noqa: E402
 
 SCHEMA = [
-    "DROP TABLE IF EXISTS trip_chats, saved_itineraries, guide_cache CASCADE",
+    "DROP TABLE IF EXISTS trip_chats, saved_itineraries, guide_cache, rate_limit_hits CASCADE",
     """CREATE TABLE saved_itineraries (
         id SERIAL PRIMARY KEY,
         destination VARCHAR(255) NOT NULL,
@@ -40,9 +40,7 @@ def fresh_state(monkeypatch):
         sql(statement)
     if hasattr(api, "ensure_schema"):
         api.ensure_schema()
-    for store in ("rate_limit_storage", "chat_rate_limit_storage", "save_rate_limit_storage", "pdf_rate_limit_storage"):
-        if hasattr(api, store):
-            getattr(api, store).clear()
+    api._local_hits.clear()
     # No network in tests: every destination is on the map unless a test says otherwise.
     monkeypatch.setattr(api, "find_destination", lambda destination: {"lat": 41.9, "lon": 12.5, "radius_km": 20})
     if hasattr(api, "_health_cache"):
