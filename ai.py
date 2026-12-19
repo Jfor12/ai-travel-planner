@@ -4,6 +4,7 @@ import logging
 import re
 import unicodedata
 from urllib.error import HTTPError
+from urllib.parse import urlparse
 from urllib.request import Request, urlopen
 
 from groq import Groq
@@ -19,6 +20,28 @@ log = logging.getLogger("travel-planner")
 # published security advisories; the three prompts below are plain format strings.
 
 
+# 19 Dec 2026: sites left out of the research (a phone test and a review found YouTube, TripAdvisor, Facebook and
+# Quora among a briefing's sources). Video, social and question-and-answer sites give the search a caption or a
+# stranger's post, not something a visitor can check. The search is asked to skip them, and anything from them
+# that still comes back is dropped.
+WEAK_SOURCES = ("youtube.com", "youtu.be", "tripadvisor.com", "tripadvisor.co.uk", "facebook.com", "quora.com",
+                "reddit.com", "pinterest.com", "instagram.com", "tiktok.com", "x.com", "twitter.com")
+
+
+def is_weak_source(url):
+    host = (urlparse(url).hostname or "").lower()
+    return any(host == site or host.endswith("." + site) for site in WEAK_SOURCES)
+
+
+def page_key(url):
+    """One key per page, so the same page isn't listed twice under two addresses: no scheme, "www.", trailing
+    slash, fragment or tracking parameters."""
+    parts = urlparse(url)
+    host = (parts.hostname or "").lower().removeprefix("www.")
+    query = "&".join(p for p in parts.query.split("&") if p and not p.lower().startswith(("utm_", "fbclid", "gclid", "ref=")))
+    return f"{host}{parts.path.rstrip('/')}{'?' + query if query else ''}"
+
+
 class TavilySearchResults:
     """The web search: `invoke(query)` returns a list of {"url", "content"} or, on failure, the error as a
     string (the shape the LangChain tool had, which `research` relies on)."""
@@ -31,7 +54,7 @@ class TavilySearchResults:
         try:
             if self._client is None:
                 self._client = TavilyClient(api_key=os.getenv("TAVILY_API_KEY"))
-            response = self._client.search(query=query, max_results=self.max_results)
+            response = self._client.search(query=query, max_results=self.max_results, exclude_domains=list(WEAK_SOURCES))
             return [{"url": r.get("url", ""), "content": r.get("content", "")} for r in response.get("results", [])]
         except Exception as error:  # the caller skips a failed search
             return repr(error)
@@ -139,7 +162,7 @@ def research_queries(destination, month):
 
 
 def research(destination, month, max_results=3):
-    """Returns ([{'url', 'content'}], ...) deduplicated by URL. A failed search
+    """Returns ([{'url', 'content'}], ...) with each page once (page_key) and no weak sources. A failed search
     is skipped rather than failing the whole guide."""
     tavily = TavilySearchResults(max_results=max_results)
     seen, docs = set(), []
@@ -152,8 +175,8 @@ def research(destination, month, max_results=3):
             continue
         for doc in results:
             url = doc.get("url") if isinstance(doc, dict) else None
-            if url and url not in seen and doc.get("content"):
-                seen.add(url)
+            if url and doc.get("content") and not is_weak_source(url) and page_key(url) not in seen:
+                seen.add(page_key(url))
                 docs.append({"url": url, "content": doc["content"]})
     return docs
 

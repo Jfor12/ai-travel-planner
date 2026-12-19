@@ -10,6 +10,7 @@ Behind it, a FastAPI service searches the web with Tavily, has a Groq model writ
 
 - Type any city and pick a month. Suggestions include the cities already saved, and the page checks the name the same way the server does.
 - You get a briefing in fixed sections: Food (local dishes and where to try them), Neighbourhoods, Logistics (tipping, getting around), Scams, and Weather and crowds, with the sources listed.
+- The research skips video, social and question-and-answer sites (YouTube, TripAdvisor, Facebook, Quora and similar: `WEAK_SOURCES` in `ai.py`), and lists each page once. The examples on the first screen are only briefings written in the checked format; older saved ones stay under Saved trips with a warning.
 - The neighbourhoods, restaurants and markets it names are pinned on a Leaflet map. Each place in the text shows its pin number; tapping it shows the pin. On phones and tablets the map comes first, with the places as a row of chips.
 - Ask follow-up questions about the briefing, save it to the shared trips, or export it as a PDF (full Unicode text).
 - Saved trips are grouped by city, newest briefing per month, with a filter. Up to three recent ones appear under the form («Or read a recent briefing»), so a first visit can see a result before asking for one.

@@ -37,6 +37,51 @@ def test_research_runs_focused_queries_and_survives_a_failed_search(monkeypatch)
     assert [d["url"] for d in docs] == ["https://a.example/x", "https://b.example/1", "https://b.example/2", "https://b.example/3", "https://b.example/5"]
 
 
+def test_research_leaves_out_weak_sources_and_lists_each_page_once(monkeypatch):
+    class FakeTavily:
+        def __init__(self, max_results):
+            pass
+
+        def invoke(self, query):
+            return [{"url": "https://www.youtube.com/watch?v=1", "content": "A video"},
+                    {"url": "https://www.tripadvisor.co.uk/Restaurants-g1", "content": "Reviews"},
+                    {"url": "https://m.facebook.com/groups/1", "content": "A post"},
+                    {"url": "https://www.quora.com/What-to-eat", "content": "An answer"},
+                    {"url": "https://www.visitlisboa.com/en/food", "content": "Food"},
+                    {"url": "http://visitlisboa.com/en/food/?utm_source=x#top", "content": "Food again"},
+                    {"url": "https://notyoutube.com.example/guide", "content": "Not YouTube"}]
+
+    monkeypatch.setattr(ai, "TavilySearchResults", FakeTavily)
+    docs = ai.research("Lisbon", "May")
+    assert [d["url"] for d in docs] == ["https://www.visitlisboa.com/en/food", "https://notyoutube.com.example/guide"]
+
+
+def test_the_search_is_asked_to_skip_weak_sources(monkeypatch):
+    asked = {}
+
+    class FakeClient:
+        def __init__(self, api_key):
+            pass
+
+        def search(self, **kwargs):
+            asked.update(kwargs)
+            return {"results": [{"url": "https://a.example/x", "content": "A"}]}
+
+    monkeypatch.setattr(ai, "TavilyClient", FakeClient)
+    assert ai.TavilySearchResults().invoke("q") == [{"url": "https://a.example/x", "content": "A"}]
+    assert {"youtube.com", "tripadvisor.com", "facebook.com", "quora.com"} <= set(asked["exclude_domains"])
+
+
+def test_the_trip_list_marks_briefings_saved_before_the_checks(client):
+    from conftest import sql
+    sql("INSERT INTO saved_itineraries (destination, itinerary_text) VALUES (%s, %s)",
+        ("London [May]", "## Food\n* **Burnt Pie:** An old briefing.\n\n## Safety\n* Watch your bag."))
+    sql("INSERT INTO saved_itineraries (destination, itinerary_text) VALUES (%s, %s)",
+        ("Lisbon [May]", "## Food\n* **Bacalhau:** Salt cod.\n\n## Scams\n* **Fake petition:** Walk on."))
+    trips = {t["destination"]: t["current_format"] for t in client.get("/api/itineraries").json()["trips"]}
+    assert trips == {"London [May]": False, "Lisbon [May]": True}
+
+
 # --- Geocoding ---------------------------------------------------------------------------------------
 
 ROME = {"lat": "41.8933", "lon": "12.4829", "category": "boundary", "type": "administrative",
