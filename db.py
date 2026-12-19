@@ -1,7 +1,9 @@
 import os
+import threading
 import time
 
 import psycopg
+from psycopg_pool import ConnectionPool
 
 # guide_cache holds guides the server generated itself. Only /api/generate-intel
 # writes to it, so nothing a visitor sends can change what other visitors are served.
@@ -104,12 +106,56 @@ def get_connection():
         return None
 
 
-def _run(query, params=None, fetch=None):
-    """Run one statement on a fresh connection that is always closed."""
-    conn = _connect()
-    if conn is None:
+# 19 Dec 2026: queries share a small pool of connections instead of opening a new one each time. A request made
+# several queries (rate limit, cache lookup, save), and every fresh connection to Supabase cost a TLS handshake
+# and a sign-in. Connections are checked before they are handed out, so one the server or the pooler closed while
+# the API slept is replaced, not used; idle ones are closed after 5 minutes, all of them after 30.
+POOL_MAX = 4
+_pool = None
+_pool_url = None
+_pool_lock = threading.Lock()
+
+
+def _pool_kwargs(db_url):
+    # Supabase needs TLS; a URL that sets its own sslmode (e.g. local tests) wins.
+    return {'connect_timeout': 10, **({} if 'sslmode=' in db_url else {'sslmode': 'require'})}
+
+
+def _get_pool():
+    """The shared pool for DATABASE_URL, created on first use (and again if DATABASE_URL changes)."""
+    global _pool, _pool_url
+    db_url = os.getenv('DATABASE_URL')
+    if not db_url:
+        return None
+    with _pool_lock:
+        if _pool is None or _pool_url != db_url:
+            if _pool is not None:
+                _pool.close()
+            _pool = ConnectionPool(db_url, kwargs=_pool_kwargs(db_url), min_size=0, max_size=POOL_MAX,
+                                   max_idle=300, max_lifetime=1800, timeout=15,
+                                   check=ConnectionPool.check_connection, open=True)
+            _pool_url = db_url
+        return _pool
+
+
+def close_pool():
+    global _pool, _pool_url
+    with _pool_lock:
+        if _pool is not None:
+            _pool.close()
+        _pool, _pool_url = None, None
+
+
+def _pooled():
+    pool = _get_pool()
+    if pool is None:
         raise RuntimeError('DATABASE_URL not configured')
-    with conn:  # commits on success, rolls back on error, then closes
+    return pool.connection()  # commits on success, rolls back on error, then goes back to the pool
+
+
+def _run(query, params=None, fetch=None):
+    """Run one statement on a pooled connection."""
+    with _pooled() as conn:
         with conn.cursor() as cur:
             cur.execute(query, params)
             if fetch == 'one':
@@ -177,10 +223,7 @@ def consume_rate_limit(scope, key, limit, global_limit, window_seconds):
     and nothing is recorded. The limits live in Postgres, so they survive restarts and are shared by every
     instance. A lock per scope makes the check and the insert one step, so parallel requests can't both take
     the last place. Hits older than the window are deleted here, so the table stays small."""
-    conn = _connect()
-    if conn is None:
-        raise RuntimeError('DATABASE_URL not configured')
-    with conn:  # commits on success, rolls back on error, then closes
+    with _pooled() as conn:
         with conn.cursor() as cur:
             cur.execute("SELECT pg_advisory_xact_lock(hashtext(%s))", (f"rate_limit:{scope}",))
             cur.execute("DELETE FROM rate_limit_hits WHERE hit_at < CURRENT_TIMESTAMP - make_interval(secs => %s)",
