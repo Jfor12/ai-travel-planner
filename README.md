@@ -44,7 +44,7 @@ flowchart LR
 | `ai.py` | Research, guide writing and checking (`validate_guide`, `render_guide`) |
 | `geo.py` | Checks the places a guide names against OpenStreetMap (Nominatim) for the map pins |
 | `maps.py` | Puts the guide together, pulls out the map data, and makes the PDF (fpdf2) |
-| `db.py`, `init_db.py` | Database connection and tables |
+| `db.py` | Database connection and tables |
 | `index.html` | The page |
 | `styles.css` | Styles, light and dark themes |
 | `app.js` | Talks to the API, renders briefings, the map and saved trips |
@@ -86,7 +86,7 @@ Optional settings:
 | `FORWARDED_IP_INDEX` | `1` | Otherwise, which `X-Forwarded-For` entry is the visitor, counting from the right |
 | `GEOCODER_URL` | Nominatim | Geocoding endpoint for map pins |
 
-The API creates any missing tables when it starts (`python init_db.py` does the same by hand) and listens on `http://localhost:8000`.
+The API creates any missing tables when it starts and listens on `http://localhost:8000`.
 
 Then serve the front end from the repository root. It uses ES modules, so opening `index.html` straight from disk won't work; on `localhost` it talks to the local API:
 
