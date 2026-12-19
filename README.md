@@ -148,4 +148,4 @@ If `rate_limit_key` from `/api/admin/request-info` is the same for different vis
 ## Notes
 
 - Generated travel information can be inaccurate, outdated or incomplete. Check important details with official sources, local authorities and current travel advisories.
-- Rate limits are kept in memory, so they reset when Render restarts the service.
+- Rate limits are counted in the `rate_limit_hits` table in Postgres (one row per counted request, created at startup like the other tables), so they survive restarts and are shared by every instance. Rows older than an hour are deleted on each check, so visitors' addresses are kept for an hour at most. If the database can't be reached, rate-limited requests get a 503 instead of being allowed, to protect the paid APIs. Without `DATABASE_URL` (local development only) they fall back to memory.

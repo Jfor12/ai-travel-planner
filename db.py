@@ -33,6 +33,17 @@ SCHEMA = [
         PRIMARY KEY (destination_key, month)
     )
     """,
+    # One row per request counted against a rate limit (see consume_rate_limit). Rows older than the window are
+    # deleted on every check, so visitors' addresses are kept for an hour at most.
+    """
+    CREATE TABLE IF NOT EXISTS rate_limit_hits (
+        scope VARCHAR(30) NOT NULL,
+        key VARCHAR(100) NOT NULL,
+        hit_at TIMESTAMPTZ NOT NULL DEFAULT CURRENT_TIMESTAMP
+    )
+    """,
+    "CREATE INDEX IF NOT EXISTS rate_limit_hits_lookup ON rate_limit_hits (scope, key, hit_at)",
+    "CREATE INDEX IF NOT EXISTS rate_limit_hits_age ON rate_limit_hits (hit_at)",
     # Only the API reads and writes these tables, connecting as their owner,
     # which row-level security doesn't restrict. Switching it on with no
     # policies, and revoking Supabase's API roles, keeps the public REST API
@@ -46,7 +57,7 @@ SCHEMA = [
     BEGIN
         SELECT string_agg(quote_ident(rolname), ', ') INTO api_roles
         FROM pg_roles WHERE rolname IN ('anon', 'authenticated');
-        FOREACH tbl IN ARRAY ARRAY['saved_itineraries', 'trip_chats', 'guide_cache'] LOOP
+        FOREACH tbl IN ARRAY ARRAY['saved_itineraries', 'trip_chats', 'guide_cache', 'rate_limit_hits'] LOOP
             EXECUTE format('ALTER TABLE %I ENABLE ROW LEVEL SECURITY', tbl);
             IF api_roles IS NOT NULL THEN
                 EXECUTE format('REVOKE ALL ON TABLE %I FROM %s', tbl, api_roles);
@@ -152,6 +163,38 @@ def cache_guide(destination, month, text):
         DO UPDATE SET guide_text = EXCLUDED.guide_text, created_at = CURRENT_TIMESTAMP
         """,
         (destination_key(destination), month, text))
+
+
+# --- Rate limits -----------------------------------------------------------------------------
+
+GLOBAL_KEY = '*'
+
+
+def consume_rate_limit(scope, key, limit, global_limit, window_seconds):
+    """Counts one request for this visitor (key) and for everyone together, unless either allowance is used up.
+
+    Returns True (and records the request) if both the visitor's limit and the global limit allow it, else False
+    and nothing is recorded. The limits live in Postgres, so they survive restarts and are shared by every
+    instance. A lock per scope makes the check and the insert one step, so parallel requests can't both take
+    the last place. Hits older than the window are deleted here, so the table stays small."""
+    conn = _connect()
+    if conn is None:
+        raise RuntimeError('DATABASE_URL not configured')
+    with conn:  # commits on success, rolls back on error, then closes
+        with conn.cursor() as cur:
+            cur.execute("SELECT pg_advisory_xact_lock(hashtext(%s))", (f"rate_limit:{scope}",))
+            cur.execute("DELETE FROM rate_limit_hits WHERE hit_at < CURRENT_TIMESTAMP - make_interval(secs => %s)",
+                        (window_seconds,))
+            cur.execute(
+                "SELECT count(*) FILTER (WHERE key = %s), count(*) FILTER (WHERE key = %s) "
+                "FROM rate_limit_hits WHERE scope = %s",
+                (key, GLOBAL_KEY, scope))
+            visitor_hits, all_hits = cur.fetchone()
+            if visitor_hits >= limit or all_hits >= global_limit:
+                return False
+            cur.execute("INSERT INTO rate_limit_hits (scope, key) VALUES (%s, %s), (%s, %s)",
+                        (scope, key, scope, GLOBAL_KEY))
+            return True
 
 
 # --- Shared saved trips --------------------------------------------------------------------

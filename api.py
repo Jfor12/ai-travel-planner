@@ -25,7 +25,7 @@ from ai import generate_guide, get_intel_model, run_chat_response
 from geo import GeocoderUnavailable, find_destination, verify_locations
 from maps import compose_guide, create_pdf, extract_map_data, guide_is_complete, is_current_format
 from db import (
-    cache_guide, ensure_schema, find_saved_itinerary, get_cached_guide, get_connection, get_history,
+    cache_guide, consume_rate_limit, ensure_schema, find_saved_itinerary, get_cached_guide, get_connection, get_history,
     get_itinerary_details, save_itinerary, update_itinerary, delete_itinerary,
 )
 
@@ -63,15 +63,12 @@ app.add_middleware(
 )
 
 # ============================================================================
-# RATE LIMITING (in memory, per process)
+# RATE LIMITING (in Postgres, so it survives restarts and is shared by every instance)
 # ============================================================================
 
-# Key -> [timestamp, ...]. Each limit applies per IP and, as a backstop on API
-# spend, across all visitors combined.
-rate_limit_storage: Dict[str, list] = defaultdict(list)
-chat_rate_limit_storage: Dict[str, list] = defaultdict(list)
-save_rate_limit_storage: Dict[str, list] = defaultdict(list)
-pdf_rate_limit_storage: Dict[str, list] = defaultdict(list)
+# Each limit applies per IP and, as a backstop on API spend, across all visitors combined.
+# The counts are rows in the rate_limit_hits table (db.consume_rate_limit). Only with no
+# DATABASE_URL (local development) are they kept in memory, per process.
 RATE_LIMIT = 5  # new guide generations per IP per hour
 GLOBAL_RATE_LIMIT = 60  # new guide generations per hour, all visitors
 CHAT_RATE_LIMIT = 20  # questions per IP per hour
@@ -83,6 +80,9 @@ GLOBAL_PDF_RATE_LIMIT = 200  # PDF exports per hour, all visitors
 HEALTH_DB_PING_SECONDS = 60  # /health pings the database at most this often
 RATE_WINDOW = 3600  # 1 hour in seconds
 
+# Local development only: scope -> key -> [timestamp, ...]
+_local_hits: Dict[str, Dict[str, list]] = defaultdict(lambda: defaultdict(list))
+
 
 def _allow(storage: Dict[str, list], key: str, limit: int, now: float) -> bool:
     recent = [ts for ts in storage.get(key, ()) if now - ts < RATE_WINDOW]
@@ -93,8 +93,18 @@ def _allow(storage: Dict[str, list], key: str, limit: int, now: float) -> bool:
     return len(recent) < limit
 
 
-def check_rate_limit(ip: str, storage=rate_limit_storage, limit=RATE_LIMIT, global_limit=GLOBAL_RATE_LIMIT) -> bool:
-    """Returns True (and records the request) if both the IP and global limits allow it."""
+def check_rate_limit(ip: str, scope: str = "generate", limit: int = RATE_LIMIT, global_limit: int = GLOBAL_RATE_LIMIT) -> bool:
+    """Returns True (and records the request) if both the IP and global limits allow it.
+
+    If the database can't be reached the request is refused with a 503 rather than allowed: these limits
+    protect the paid APIs, so they fail closed."""
+    if os.getenv("DATABASE_URL"):
+        try:
+            return consume_rate_limit(scope, ip, limit, global_limit, RATE_WINDOW)
+        except Exception:
+            log.exception("Rate limit check failed")
+            raise HTTPException(status_code=503, detail="Please try again in a moment")
+    storage = _local_hits[scope]
     now = time.time()
     if not (_allow(storage, ip, limit, now) and _allow(storage, "*", global_limit, now)):
         return False
@@ -402,7 +412,7 @@ def chat_with_guide(request: ChatRequest, http_request: Request):
     if not guide:
         raise HTTPException(status_code=404, detail="Guide not found. Generate it first.")
 
-    if not check_rate_limit(client_ip(http_request), chat_rate_limit_storage, CHAT_RATE_LIMIT, GLOBAL_CHAT_RATE_LIMIT):
+    if not check_rate_limit(client_ip(http_request), "chat", CHAT_RATE_LIMIT, GLOBAL_CHAT_RATE_LIMIT):
         raise HTTPException(status_code=429, detail=f"You can ask up to {CHAT_RATE_LIMIT} questions an hour. Please try again later.")
     if not os.getenv("GROQ_API_KEY"):
         raise HTTPException(status_code=503, detail="Questions are not available right now")
@@ -425,7 +435,7 @@ def save_guide(request: SaveRequest, http_request: Request):
     shared list of trips. Saving the same guide again returns the existing trip.
     """
     _require_database()
-    if not check_rate_limit(client_ip(http_request), save_rate_limit_storage, SAVE_RATE_LIMIT, GLOBAL_SAVE_RATE_LIMIT):
+    if not check_rate_limit(client_ip(http_request), "save", SAVE_RATE_LIMIT, GLOBAL_SAVE_RATE_LIMIT):
         raise HTTPException(status_code=429, detail=f"You can save up to {SAVE_RATE_LIMIT} guides an hour. Please try again later.")
     try:
         guide = get_cached_guide(request.destination, request.month)
@@ -447,7 +457,7 @@ def export_pdf(request: PdfRequest, http_request: Request):
     """
     Export a travel guide as a PDF document.
     """
-    if not check_rate_limit(client_ip(http_request), pdf_rate_limit_storage, PDF_RATE_LIMIT, GLOBAL_PDF_RATE_LIMIT):
+    if not check_rate_limit(client_ip(http_request), "pdf", PDF_RATE_LIMIT, GLOBAL_PDF_RATE_LIMIT):
         raise HTTPException(status_code=429, detail=f"You can download up to {PDF_RATE_LIMIT} PDFs an hour. Please try again later.")
     try:
         pdf_bytes = create_pdf(request.destination, request.guide_text)
