@@ -51,7 +51,6 @@ flowchart LR
 | `markdown.js` | Turns guide Markdown into safe HTML (everything is escaped first) |
 | `fonts/` | Bebas Neue (headlines) and Work Sans (text), self-hosted (SIL Open Font License) |
 | `pdf-fonts/` | DejaVu Sans, for the PDF |
-| `scripts/import_old_cache.sql` | One-off move of guides from the old cache (see below) |
 | `tests/` | API tests (pytest) and Markdown escaping tests (Node) |
 | `Dockerfile`, `render.yaml` | The API's container and Render service |
 
@@ -142,8 +141,6 @@ curl -X DELETE -H "X-Admin-Token: $ADMIN_TOKEN" https://ai-travel-planner-api-9d
 ```
 
 If `rate_limit_key` from `/api/admin/request-info` is the same for different visitors, set `CLIENT_IP_HEADER` or `FORWARDED_IP_INDEX` to match the headers it shows.
-
-**Moving guides from the old cache.** Guides generated before `guide_cache` existed are stored in `saved_itineraries`. To reuse them instead of generating them again, run [scripts/import_old_cache.sql](scripts/import_old_cache.sql) in the Supabase SQL editor. It copies only rows that look clean (no HTML) and takes the oldest version of each guide.
 
 ## Notes
 
