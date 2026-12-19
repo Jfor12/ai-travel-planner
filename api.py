@@ -22,7 +22,7 @@ from pydantic import BaseModel, Field, field_validator, model_validator
 
 # Import core modules
 from ai import generate_guide, get_intel_model, run_chat_response
-from geo import verify_locations
+from geo import GeocoderUnavailable, find_destination, verify_locations
 from maps import compose_guide, create_pdf, extract_map_data, guide_is_complete, is_current_format
 from db import (
     cache_guide, ensure_schema, find_saved_itinerary, get_cached_guide, get_connection, get_history,
@@ -350,6 +350,18 @@ def generate_travel_intel(request: TravelRequest, http_request: Request):
 
     if not os.getenv("GROQ_API_KEY") or not os.getenv("TAVILY_API_KEY"):
         raise HTTPException(status_code=503, detail="Guide generation is not available right now")
+
+    # The destination must be somewhere on the map before any paid search runs: a typo or made-up name would
+    # otherwise get a confident guide, and its name would show in the shared list of trips. If the map service
+    # itself is down, carry on.
+    try:
+        known = find_destination(request.destination) is not None
+    except GeocoderUnavailable:
+        known = True
+    if not known:
+        raise HTTPException(
+            status_code=404,
+            detail=f"We couldn’t find a city or region called “{request.destination}”. Check the spelling, or add the country, such as “Córdoba, Spain”.")
 
     try:
         text, sources, places = generate_guide(request.destination, request.month)
