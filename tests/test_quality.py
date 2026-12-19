@@ -39,19 +39,31 @@ def test_research_runs_focused_queries_and_survives_a_failed_search(monkeypatch)
 
 # --- Geocoding ---------------------------------------------------------------------------------------
 
+ROME = {"lat": "41.8933", "lon": "12.4829", "category": "boundary", "type": "administrative",
+        # The municipality of Rome is far larger than the city: its box reaches Lake Bracciano and the sea.
+        "boundingbox": ["41.6556", "42.1410", "12.2344", "12.8558"]}
+
+
 @pytest.fixture
 def fake_nominatim(monkeypatch):
     places = {
-        "rome": [{"lat": "41.8933", "lon": "12.4829"}],
+        "rome": [ROME],
         "trastevere, rome": [{"lat": "41.8897", "lon": "12.4699"}],
         "colosseum, rome": [{"lat": "41.8902", "lon": "12.4922"}],
         "rome, georgia, rome": [{"lat": "34.2570", "lon": "-85.1647"}],  # a wrong match, far away
+        # The first match is a hamlet by Lake Bracciano, 30 km out; the real old town comes second.
+        "centro storico, rome": [{"lat": "42.0912", "lon": "12.2725"}, {"lat": "41.8986", "lon": "12.4769"}],
+        "lago di bracciano, rome": [{"lat": "42.1210", "lon": "12.2310"}],
+        "assisi": [{"lat": "43.0707", "lon": "12.6196", "category": "boundary",
+                    "boundingbox": ["43.06", "43.08", "12.60", "12.63"]}],
+        "santa maria degli angeli, assisi": [{"lat": "43.0581", "lon": "12.5800"}],  # 4 km below the town
+        "pizza hut": [{"lat": "51.5", "lon": "-0.1", "category": "amenity", "type": "fast_food"}],
     }
     seen = []
 
-    def fetch(query):
+    def fetch(query, limit=1):
         seen.append(query)
-        return places.get(query.lower(), [])
+        return places.get(query.lower(), [])[:limit]
 
     geo._cache.clear()
     monkeypatch.setattr(geo, "_fetch", fetch)
@@ -71,6 +83,43 @@ def test_pins_come_from_the_geocoder(fake_nominatim):
     ]
 
 
+def test_the_match_nearest_the_destination_wins_and_a_namesake_out_of_town_gets_no_pin(fake_nominatim):
+    # 19 Dec 2026: «Centro Storico» in a Rome briefing was pinned on a hamlet by Lake Bracciano.
+    assert geo.verify_locations("Rome", [{"name": "Centro Storico"}, {"name": "Lago di Bracciano"}]) == [
+        {"name": "Centro Storico", "lat": 41.8986, "lon": 12.4769},
+    ]
+
+
+def test_the_distance_allowed_follows_the_size_of_the_destination(fake_nominatim):
+    assert geo.find_destination("Rome")["radius_km"] == geo.MAX_DISTANCE_KM      # a huge municipality is capped
+    assert geo.find_destination("Assisi")["radius_km"] == geo.MIN_DISTANCE_KM    # a small town keeps its outskirts
+    assert geo.verify_locations("Assisi", [{"name": "Santa Maria degli Angeli"}]) == [
+        {"name": "Santa Maria degli Angeli", "lat": 43.0581, "lon": 12.58},
+    ]
+
+
+def test_a_destination_must_be_a_place_on_the_map(fake_nominatim):
+    assert geo.find_destination("Qwertyville") is None
+    assert geo.find_destination("Pizza Hut") is None    # found, but it's a restaurant, not somewhere to travel to
+    assert geo.verify_locations("Qwertyville", [{"name": "Old Town", "lat": 1.0, "lon": 1.0}]) == []
+
+
+def test_an_unknown_destination_is_refused_before_any_paid_call(client, fake_ai, monkeypatch):
+    monkeypatch.setattr(api, "find_destination", lambda destination: None)
+    response = client.post("/api/generate-intel", json={"destination": "Qwertyville", "month": "May"})
+    assert response.status_code == 404
+    assert "Qwertyville" in response.json()["detail"]
+    assert fake_ai["generate"] == []
+    assert client.post("/api/save-itinerary", json={"destination": "Qwertyville", "month": "May"}).status_code == 404
+
+
+def test_guides_are_still_written_when_the_map_service_is_down(client, fake_ai, monkeypatch):
+    def down(destination):
+        raise geo.GeocoderUnavailable("timeout")
+    monkeypatch.setattr(api, "find_destination", down)
+    assert client.post("/api/generate-intel", json={"destination": "Rome", "month": "May"}).status_code == 200
+
+
 def test_geocoder_results_are_cached(fake_nominatim):
     geo.verify_locations("Rome", [{"name": "Colosseum", "lat": 0, "lon": 0}])
     geo.verify_locations("Rome", [{"name": "Colosseum", "lat": 0, "lon": 0}])
@@ -78,7 +127,7 @@ def test_geocoder_results_are_cached(fake_nominatim):
 
 
 def test_when_the_geocoder_is_down_the_original_pins_are_kept(monkeypatch):
-    def down(query):
+    def down(query, limit=1):
         raise geo.GeocoderUnavailable("timeout")
     geo._cache.clear()
     monkeypatch.setattr(geo, "_fetch", down)
@@ -442,7 +491,7 @@ def test_old_format_cached_guides_are_rewritten_and_fresh_skips_the_cache(client
 
 
 def test_places_without_coordinates_are_dropped_when_the_geocoder_is_down(monkeypatch):
-    def down(query):
+    def down(query, limit=1):
         raise geo.GeocoderUnavailable("timeout")
     geo._cache.clear()
     monkeypatch.setattr(geo, "_fetch", down)

@@ -43,6 +43,8 @@ def fresh_state(monkeypatch):
     for store in ("rate_limit_storage", "chat_rate_limit_storage", "save_rate_limit_storage", "pdf_rate_limit_storage"):
         if hasattr(api, store):
             getattr(api, store).clear()
+    # No network in tests: every destination is on the map unless a test says otherwise.
+    monkeypatch.setattr(api, "find_destination", lambda destination: {"lat": 41.9, "lon": 12.5, "radius_km": 20})
     if hasattr(api, "_health_cache"):
         api._health_cache.update(at=None, status=None)
     yield

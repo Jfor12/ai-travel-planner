@@ -29,10 +29,10 @@ flowchart LR
 
 - **Research.** Five focused Tavily searches per city and month.
 - **Writing.** Groq writes the guide as JSON in a fixed shape. The server checks it (`validate_guide` in `ai.py`): markets and venues are dropped from Neighbourhoods, international food from Food, and generic advice from Scams; weather lines that contradict the typical temperatures go, and the crowd level must be low, medium or high. Anything it can't repair is asked for again once. Only then is the Markdown written (`render_guide`).
-- **No invented places.** Dishes, and the restaurants and markets named for them, must appear in the research notes; anything the notes don't mention is dropped. The places left are checked against OpenStreetMap (Nominatim) before they get a pin, and pins that would overlap are nudged apart at every zoom.
+- **No invented places.** Dishes, and the restaurants and markets named for them, must appear in the research notes; anything the notes don't mention is dropped. The places left are checked against OpenStreetMap (Nominatim) before they get a pin: of the map's matches for a name, the one nearest the middle of the destination is used, and only if it lies within the destination's own extent (10 to 20 km), so a namesake village outside the city gets no pin. The destination itself must be a city, region or island the map knows, or no guide is written, and pins that would overlap are nudged apart at every zoom.
 - **Cache.** Guides are cached in PostgreSQL (only the server writes to it) for 90 days. Guides cached before the current format are written again on the next request. Saved trips are kept as they were: an older one says when it was saved and offers a fresh one.
 - **Limits.** Per IP per hour: five new guides, 20 questions, 10 saved trips and 20 PDFs, plus overall hourly caps. Saving a guide that is already saved returns the existing trip.
-- **Keeping the API awake.** Render's free plan puts the API to sleep after about 15 quiet minutes. A GitHub workflow (`.github/workflows/keep-warm.yml`) asks `/health` every 10 minutes from 06:00 to 22:50 UTC (about 6 AM to 11 PM in the UK), so daytime visitors don't wait for it to wake. `/health` pings the database at most once a minute.
+- **Keeping the API awake.** Render's free plan puts the API to sleep after about 15 quiet minutes. A Cloudflare cron trigger (the `personal-website` Worker in [Jfor12/personal_website](https://github.com/Jfor12/personal_website), `worker/schedule.ts`) asks `/health` every 10 minutes from 06:00 to 22:50 UTC (about 6 AM to 11 PM in the UK), so daytime visitors don't wait for it to wake. `/health` pings the database at most once a minute. Until 19 December 2026 a GitHub workflow did this, but GitHub's timer ran it twice a day instead of every 10 minutes.
 - **Theme.** The light or dark choice is stored as `travel:theme` (the apps on jfor12.github.io share one storage area).
 
 ## Files
@@ -116,7 +116,7 @@ The API tests run against a real PostgreSQL database. Use a throwaway one, never
 
 **Front end on GitHub Pages.** Pages serves the repository root from `main`. The production API address is set at the top of `app.js`.
 
-**Keep-warm job.** GitHub pauses scheduled workflows after 60 days without commits; if that happens, turn «Keep the API awake» back on under Actions. Outside its hours the first request after a quiet spell can take up to a minute.
+**Keep-warm job.** It runs on Cloudflare (see «Keeping the API awake»); its results are in Cloudflare → personal-website → Observability. Outside its hours the first request after a quiet spell can take up to a minute.
 
 ## API
 
