@@ -65,3 +65,7 @@ coverage/
 .mypy_cache/
 .dmypy.json
 dmypy.json
+
+
+# The test browser
+node_modules/
