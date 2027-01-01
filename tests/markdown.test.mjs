@@ -1,4 +1,4 @@
-// Run with: npm test (Node 20+)
+// Run with: npm test (Node 26)
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { markdownToHtml, escapeHtml } from '../markdown.js';

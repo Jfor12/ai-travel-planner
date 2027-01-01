@@ -98,7 +98,7 @@ python -m http.server 3000   # then open http://localhost:3000
 GitHub runs both suites on every pull request and push to `main` (`.github/workflows/ci.yml`), with a throwaway PostgreSQL database and fake keys, so no paid service is called.
 
 ```bash
-npm test                     # front end (Node 20+): the Markdown renderer's escaping
+npm test                     # front end (Node 26): the Markdown renderer's escaping
 
 pip install -r requirements-dev.txt
 TEST_DATABASE_URL=postgresql://postgres@localhost:5432/postgres?sslmode=disable pytest
