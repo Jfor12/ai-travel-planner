@@ -51,7 +51,7 @@ flowchart LR
 | `markdown.js` | Turns guide Markdown into safe HTML (everything is escaped first) |
 | `fonts/` | Bebas Neue (headlines) and Work Sans (text), self-hosted (SIL Open Font License) |
 | `pdf-fonts/` | DejaVu Sans, for the PDF |
-| `tests/` | API tests (pytest) and Markdown escaping tests (Node) |
+| `tests/` | API tests (pytest), Markdown escaping tests (Node) and browser tests of the page |
 | `Dockerfile`, `render.yaml` | The API's container and Render service |
 
 ## Running it locally
@@ -95,14 +95,20 @@ python -m http.server 3000   # then open http://localhost:3000
 
 ## Tests
 
-GitHub runs both suites on every pull request and push to `main` (`.github/workflows/ci.yml`), with a throwaway PostgreSQL database and fake keys, so no paid service is called.
+GitHub runs all the suites on every pull request and push to `main` (`.github/workflows/ci.yml`), with a throwaway PostgreSQL database and fake keys, so no paid service is called.
 
 ```bash
 npm test                     # front end (Node 26): the Markdown renderer's escaping
 
+npm install --no-save playwright@1.63.0 leaflet@1.9.4 && npx playwright install chromium webkit   # once, for the next one
+npm run test:browser         # the page as a visitor uses it, on a phone and a computer size
+TEST_BROWSER=webkit npm run test:browser # the same in Safari's engine
+
 pip install -r requirements-dev.txt
 TEST_DATABASE_URL=postgresql://postgres@localhost:5432/postgres?sslmode=disable pytest
 ```
+
+The browser tests write a briefing, open and filter saved trips, use the map, ask a question and download the PDF, against a stand-in API.
 
 The API tests run against a real PostgreSQL database. Use a throwaway one, never production.
 
