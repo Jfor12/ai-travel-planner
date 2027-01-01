@@ -100,8 +100,9 @@ GitHub runs all the suites on every pull request and push to `main` (`.github/wo
 ```bash
 npm test                     # front end (Node 26): the Markdown renderer's escaping
 
-npm install --no-save playwright@1.63.0 leaflet@1.9.4 && npx playwright install chromium   # once, for the next one
+npm install --no-save playwright@1.63.0 leaflet@1.9.4 && npx playwright install chromium webkit   # once, for the next one
 npm run test:browser         # the page as a visitor uses it, on a phone and a computer size
+TEST_BROWSER=webkit npm run test:browser # the same in Safari's engine
 
 pip install -r requirements-dev.txt
 TEST_DATABASE_URL=postgresql://postgres@localhost:5432/postgres?sslmode=disable pytest
