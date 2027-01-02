@@ -142,6 +142,14 @@ def test_health_does_not_leak_database_errors(client, monkeypatch):
     assert "secretpw" not in body
 
 
+def test_every_response_has_the_security_headers(client):
+    preflight = {"Origin": "https://example.com", "Access-Control-Request-Method": "POST"}
+    for response in (client.get("/health"), client.get("/nowhere"), client.delete("/api/itinerary/1"),
+                     client.options("/api/chat", headers=preflight)):
+        assert response.headers["strict-transport-security"] == "max-age=31536000"
+        assert response.headers["x-content-type-options"] == "nosniff"
+
+
 def test_endpoints_that_block_are_not_async():
     blocking = {"/api/generate-intel", "/api/chat", "/api/save-itinerary", "/api/export-pdf",
                 "/api/itineraries", "/api/itinerary/{trip_id}", "/health"}
