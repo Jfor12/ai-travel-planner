@@ -63,6 +63,15 @@ app.add_middleware(
     allow_headers=["*"],
 )
 
+
+@app.middleware("http")
+async def security_headers(request: Request, call_next):
+    """Browsers must always use HTTPS for the API and never guess a response's type."""
+    response = await call_next(request)
+    response.headers["Strict-Transport-Security"] = "max-age=31536000"
+    response.headers["X-Content-Type-Options"] = "nosniff"
+    return response
+
 # ============================================================================
 # RATE LIMITING (in Postgres, so it survives restarts and is shared by every instance)
 # ============================================================================
